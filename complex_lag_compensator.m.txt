@@ -1,0 +1,78 @@
+function complex_lead_compensator
+    % Define parameters for k1, k2, k3, k4, and Gain
+    k1 = 147469.23; 
+    k4 = 2316947.550605001; %092275.3; 
+    k2 = k4*89.13/0.22387;       
+    k3 = 2815.9957;                 
+    Gain = 0.39811*0.22387;
+    % Create figure for the Bode plot
+    fig = figure('Name', 'Complex Lead Compensator Bode Plot');
+    
+    % Axis for the Bode plot
+    ax = axes('Position', [0.1, 0.35, 0.85, 0.6]);
+    
+    % Generate the Bode plot with the input values and add markers
+    updatePlot(ax, k1, k2, k3, k4, Gain);
+end
+
+function updatePlot(ax, k1, k2, k3, k4, Gain)
+    % Clear the current plot
+    cla(ax);
+
+    % Define transfer function
+    s = tf('s');
+    G = Gain * (s^2 + k1*s + k2) / (s^2 + k3*s + k4);
+
+    % Generate Bode plot and collect magnitude, phase, and frequency data
+    [mag, phase, wout] = bode(G);
+    mag = squeeze(mag);         % Convert to vector form
+    phase = squeeze(phase);     % Convert to vector form
+    wout = squeeze(wout);       % Convert to vector form
+
+    % Plot the Bode plot
+    bodeplot(G);
+    grid on;
+    hold on;
+
+    % Mark specific frequencies (100 Hz and 3400 Hz) on the plot
+    w_100Hz = 2*pi*100;     % Convert frequency to rad/s
+    w_3400Hz = 2*pi*3400;   % Convert frequency to rad/s
+
+    % Find the magnitude and phase for 100 Hz and 3400 Hz
+    mag_100Hz = interp1(wout, mag, w_100Hz);
+    phase_100Hz = interp1(wout, phase, w_100Hz);
+    
+    mag_3400Hz = interp1(wout, mag, w_3400Hz);
+    phase_3400Hz = interp1(wout, phase, w_3400Hz);
+    
+    % Mark -180 degrees phase crossing on the plot
+    [mag_180, freq_180] = find_phase_crossing(wout, phase, mag, -180);
+
+    % Add markers for 100 Hz and 3400 Hz
+    semilogx(w_100Hz, 20*log10(mag_100Hz), 'ro', 'MarkerSize', 10, 'DisplayName', '100 Hz');
+    semilogx(w_3400Hz, 20*log10(mag_3400Hz), 'bo', 'MarkerSize', 10, 'DisplayName', '3400 Hz');
+
+    % Add marker for -180 degrees phase crossing
+    semilogx(freq_180, 20*log10(mag_180), 'gx', 'MarkerSize', 10, 'DisplayName', '-180° Phase');
+    
+    % Add legends for the markers
+    legend('100 Hz', '3400 Hz', '-180° Phase');
+    hold off;
+end
+
+function [mag_180, freq_180] = find_phase_crossing(wout, phase, mag, phase_target)
+    % Find the frequency where the phase crosses a target value (e.g., -180 degrees)
+    
+    % Find index where the phase crosses the target
+    idx = find(phase <= phase_target, 1);
+    
+    % If the crossing point is found, return the corresponding magnitude and frequency
+    if ~isempty(idx)
+        mag_180 = mag(idx);
+        freq_180 = wout(idx);
+    else
+        % If not found, set empty values
+        mag_180 = NaN;
+        freq_180 = NaN;
+    end
+end

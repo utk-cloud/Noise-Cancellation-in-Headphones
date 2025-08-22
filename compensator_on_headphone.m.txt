@@ -1,0 +1,99 @@
+%%
+k1_old = 147469.23; 
+k4_old = 2316947.550605001; %092275.3; 
+k2_old = k4_old*89.13/0.22387;       
+k3_old = 2815.9957;                 
+Gain_old = 0.39811*0.22387;
+%%
+R1 = 220;
+C1 = 66*(10^(-9));
+R = 3000;
+C = 220*(10^(-9));
+r = 470;
+R2 = 84;
+R3 = 100;
+Q = 0.538;
+%%
+k1 = (C/C1^2)*((1/R1) - (r/(R*R3)));
+k2 = 1/(C1*C1*R*R2);
+k3 = 1/(Q*R*C);
+k4 = 1/(R*C)^2;
+Gain = (C1/C)^2;
+%%
+% Load the CSV data
+data = readtable('headphone_tf.xlsx');  % Replace with your actual CSV file name
+frequencies = data.freq;  % Frequency in Hz
+trans_func_db = data.trans_func_db;  % Magnitude in dB
+phase = data.phase1;  % Phase in degree  s
+
+% Convert magnitude from dB to linear scale
+trans_func_linear = 10.^(trans_func_db / 20);  % Convert dB to linear
+
+% Create the transfer function for the compensator
+s = tf('s');
+compensator = Gain * (s^2 + k1*s + k2) / (s^2 + k3*s + k4);
+
+% Initialize arrays for the results
+overall_magnitude = zeros(size(frequencies));
+overall_phase = zeros(size(frequencies));
+
+% Calculate the overall transfer function for each frequency
+for i = 1:length(frequencies)
+    omega = 2 * pi * frequencies(i);  % Convert frequency to radians/second
+    % Evaluate the compensator at this frequency
+    G_comp = evalfr(compensator, 1j * omega);
+    
+    % Calculate the overall transfer function
+    overall_transfer = G_comp * trans_func_linear(i);
+    
+    % Store the magnitude and phase
+    overall_magnitude(i) = abs(overall_transfer);
+    %overall_phase(i) = angle(overall_transfer) * (180 / pi);  % Convert to degrees
+    overall_phase(i) = phase(i) + angle(G_comp);
+end
+
+% Convert overall magnitude to dB for plotting
+overall_magnitude_db = 20 * log10(overall_magnitude);
+
+% Convert original phase to degrees (if not already)
+original_phase = phase;  % Ensure phase is in degrees
+
+% Plotting
+figure;
+
+% Magnitude plot
+subplot(2, 1, 1);
+semilogx(frequencies, 20*log10(trans_func_linear), 'b--', 'LineWidth', 1.5);  % Original data in blue dashed
+hold on;
+semilogx(frequencies, overall_magnitude_db, 'r-', 'LineWidth', 1.5);  % Overall transfer function in red
+grid on;
+title('Overall Transfer Function Magnitude');
+xlabel('Frequency (Hz)');
+ylabel('Magnitude (dB)');
+legend('Original Data', 'Overall Transfer Function');
+hold off;
+
+% Phase plot
+subplot(2, 1, 2);
+semilogx(frequencies, original_phase, 'b--', 'LineWidth', 1.5);  % Original phase in blue dashed
+hold on;
+semilogx(frequencies, overall_phase - 180, 'r-', 'LineWidth', 1.5);  % Overall transfer function phase in red
+grid on;
+title('Overall Transfer Function Phase');
+xlabel('Frequency (Hz)');
+ylabel('Phase (degrees)');
+legend('Original Phase', 'Overall Transfer Function Phase');
+hold off;
+%%
+compensator_phase = zeros(size(frequencies));
+
+for i = 1:length(frequencies)
+    omega = 2 * pi * frequencies(i);  % Convert frequency to radians/second
+    G_comp = evalfr(compensator, 1j * omega);  % Evaluate the compensator at this frequency
+    compensator_phase(i) = angle(G_comp) * (180 / pi);  % Store phase in degrees
+end
+
+output_data = table(frequencies, compensator_phase, 'VariableNames', {'Frequency_Hz', 'Compensator_Phase_Degrees'});
+
+% Write to CSV file
+writetable(output_data, 'compensator_phase.csv');  % Specify the desired output file name
